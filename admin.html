@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Admin Console</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>
+  :root { color-scheme: light dark; --bg:#f5f6f8; --surface:#fff; --text:#1d2330; --muted:#6b7280; --border:#e3e6ec; --accent:#2563eb; --danger:#dc2626; --ok:#16a34a; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f1218; --surface:#181d27; --text:#e6e9f0; --muted:#9aa3b2; --border:#2a3140; --accent:#60a5fa; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:14px 20px; background:var(--surface); border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  h1 { font-size:18px; margin:0; }
+  main { display:grid; grid-template-columns:240px 1fr; gap:16px; padding:16px; max-width:1400px; margin:0 auto; }
+  @media (max-width:800px) { main { grid-template-columns:1fr; } }
+  .hidden { display:none !important; }
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:16px; }
+  .login { max-width:360px; margin:80px auto; display:grid; gap:12px; }
+  input, select, textarea { width:100%; padding:10px; border:1px solid var(--border); border-radius:8px; background:var(--bg); color:var(--text); font:inherit; }
+  textarea { min-height:90px; resize:vertical; }
+  input[type=checkbox] { width:auto; }
+  input[type=file] { padding:6px; }
+  label { display:grid; gap:4px; font-size:14px; margin-bottom:12px; }
+  label.check { display:flex; align-items:center; gap:8px; }
+  button { padding:8px 14px; border:0; border-radius:8px; background:var(--accent); color:#fff; font:inherit; cursor:pointer; }
+  button.secondary { background:transparent; color:var(--text); border:1px solid var(--border); }
+  button.danger { background:var(--danger); }
+  button:disabled { opacity:.5; cursor:default; }
+  .nav-title { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; margin:14px 0 6px; }
+  .nav-title:first-child { margin-top:0; }
+  .nav-list { display:flex; flex-direction:column; gap:4px; }
+  .nav-list button { text-align:left; background:transparent; color:var(--text); }
+  .nav-list button.active { background:var(--accent); color:#fff; }
+  .toolbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+  .toolbar .grow { flex:1; }
+  .toolbar input[type=search] { max-width:260px; }
+  .table-wrap { overflow:auto; max-height:70vh; border:1px solid var(--border); border-radius:8px; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--border); white-space:nowrap; max-width:320px; overflow:hidden; text-overflow:ellipsis; }
+  th { position:sticky; top:0; background:var(--surface); color:var(--muted); font-weight:600; }
+  tbody tr.clickable { cursor:pointer; }
+  tbody tr.clickable:hover { background:var(--bg); }
+  .muted { color:var(--muted); font-size:13px; }
+  .msg { color:var(--danger); font-size:14px; min-height:18px; margin-bottom:8px; }
+  .msg.ok { color:var(--ok); }
+  .detail { white-space:pre-wrap; word-break:break-word; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:10px; margin-top:12px; font-size:13px; max-height:300px; overflow:auto; }
+  .form { max-width:720px; }
+  .hint { color:var(--muted); font-size:12px; }
+  .current-file { font-size:13px; margin-bottom:6px; }
+  .current-file a { color:var(--accent); }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; background:var(--border); }
+</style>
+</head>
+<body>
+
+<div id="login-view" class="login card">
+  <h1>Admin sign in</h1>
+  <input id="email" type="email" placeholder="Email" autocomplete="username">
+  <input id="password" type="password" placeholder="Password" autocomplete="current-password">
+  <button id="login-btn">Sign in</button>
+  <div id="login-msg" class="msg"></div>
+</div>
+
+<div id="app-view" class="hidden">
+  <header>
+    <h1>Admin Console</h1>
+    <div>
+      <a href="index.html" class="muted" style="margin-right:12px;">View site</a>
+      <span id="who" class="muted" style="margin-right:12px;"></span>
+      <button id="logout-btn" class="secondary">Sign out</button>
+    </div>
+  </header>
+  <main>
+    <nav class="card" id="nav"></nav>
+    <section class="card">
+      <div class="toolbar">
+        <strong id="title"></strong>
+        <span class="muted" id="count"></span>
+        <span class="grow"></span>
+        <input id="filter" type="search" placeholder="Search">
+        <button id="new-btn">+ New</button>
+        <button id="refresh-btn" class="secondary">Refresh</button>
+      </div>
+      <div class="msg" id="msg"></div>
+      <div id="form-area" class="form hidden"></div>
+      <div id="table-wrap" class="table-wrap"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+      <div id="detail" class="detail hidden"></div>
+    </section>
+  </main>
+</div>
+
+<script>
+const SUPABASE_URL = 'https://mmzmrlexqcrfdjvbllnb.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1tem1ybGV4cWNyZmRqdmJsbG5iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgzNDc0NDMsImV4cCI6MjExMzkyMzQ0M30.FwajUu9qqRkM65m-994aR3UZfB4ijoy32rg8Dw_1WW4';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
+const DOCS_BUCKET = 'documents';
+const MAX_PDF_BYTES = 20 * 1024 * 1024;
+
+// Field helper: name, label, type, options
+// types: text | textarea | url | date | datetime | number | check | list | select | file | readonly
+function F(name, label, type, opts) { return Object.assign({ name, label, type }, opts || {}); }
+const PUBLISHED = F('is_published', 'Published', 'check', { def: true });
+const PDF = F('pdf_url', 'PDF document (upload)', 'file');
+
+// Editable sections. Anything not listed here is browsable (read-only) in "Records".
+const SECTIONS = {
+  events: { group: 'Content', label: 'Events', table: 'events', order: ['starts_at', false], hasCreatedBy: true,
+    cols: ['title', 'starts_at', 'venue', 'is_published'],
+    fields: [F('title','Title','text',{required:true}), F('description','Description','textarea'), F('venue','Venue','text'),
+             F('starts_at','Starts','datetime',{required:true}), F('ends_at','Ends','datetime'), F('image_url','Image link (https://)','url'), PDF, PUBLISHED] },
+  announcements: { group: 'Content', label: 'Announcements', table: 'announcements', order: ['created_at', false], hasCreatedBy: true,
+    cols: ['title', 'priority', 'starts_at', 'is_published'],
+    fields: [F('title','Title','text',{required:true}), F('message','Message','textarea',{required:true}),
+             F('priority','Priority','select',{options:['normal','important','urgent']}),
+             F('starts_at','Starts','datetime'), F('ends_at','Ends','datetime'), PDF, PUBLISHED] },
+  ministries: { group: 'Content', label: 'Ministries', table: 'ministries', order: ['name', true],
+    cols: ['name', 'leader_name', 'is_published'],
+    fields: [F('name','Name','text',{required:true}), F('description','Description','textarea'), F('leader_name','Leader','text'),
+             F('image_url','Image link (https://)','url'), PDF, PUBLISHED] },
+  sermons: { group: 'Content', label: 'Sermons', table: 'sermons', order: ['preached_at', false], hasCreatedBy: true,
+    cols: ['title', 'preacher', 'preached_at', 'is_published'],
+    fields: [F('title','Title','text',{required:true}), F('preacher','Preacher','text'), F('scripture_reference','Scripture reference','text'),
+             F('preached_at','Date preached','date'), F('summary','Summary','textarea'),
+             F('audio_url','Audio link (mp4 or mp3, https://)','url'), F('video_url','Video link (mp4, https://)','url'),
+             F('thumbnail_url','Thumbnail link (https://)','url'), PDF, PUBLISHED] },
+  devotionals: { group: 'Content', label: 'Devotionals', table: 'devotionals', order: ['devotional_date', false], hasCreatedBy: true,
+    cols: ['title', 'devotional_date', 'is_published'],
+    fields: [F('title','Title','text',{required:true}), F('devotional_date','Date','date',{required:true}),
+             F('bible_reading','Bible reading','list',{hint:'One reference per line'}), F('body','Devotional text','textarea',{required:true}),
+             F('prophetic_declarations','Declarations','list',{hint:'One per line'}), F('image_url','Image link (https://)','url'), PDF, PUBLISHED] },
+  sunday_school_lessons: { group: 'Content', label: 'Sunday school', table: 'sunday_school_lessons', order: ['lesson_date', false], hasCreatedBy: true,
+    cols: ['title', 'lesson_date', 'is_published'],
+    fields: [F('title','Title','text',{required:true}), F('lesson_date','Lesson date','date'),
+             F('bible_text','Bible text','list',{hint:'One reference per line'}), F('introduction','Introduction','textarea'),
+             F('lesson_content','Lesson content','textarea'), F('discussion_questions','Discussion questions','list',{hint:'One per line'}),
+             PDF, PUBLISHED] },
+  products: { group: 'Content', label: 'Store products', table: 'products', order: ['name', true],
+    cols: ['name', 'category', 'price', 'stock_quantity', 'is_published'],
+    fields: [F('name','Name','text',{required:true}), F('description','Description','textarea'), F('price','Price (USD)','number',{required:true}),
+             F('category','Category','text'), F('stock_quantity','Stock quantity','number'),
+             F('image_url','Image link (https://)','url'), PDF, PUBLISHED] },
+  testimonies: { group: 'Content', label: 'Testimonies', table: 'testimonies', order: ['created_at', false],
+    cols: ['display_name', 'testimony', 'is_anonymous', 'is_published'],
+    fields: [F('display_name','Display name','text'), F('testimony','Testimony','textarea',{required:true}),
+             F('is_anonymous','Anonymous','check'), PUBLISHED] },
+  contact_messages: { group: 'Messages & orders', label: 'Contact messages', table: 'contact_messages', order: ['created_at', false],
+    cols: ['name', 'email', 'subject', 'status', 'created_at'],
+    fields: [F('name','From','readonly'), F('email','Email','readonly'), F('subject','Subject','readonly'), F('message','Message','readonly'),
+             F('status','Status','select',{options:['new','in_progress','resolved']})] },
+  store_orders: { group: 'Messages & orders', label: 'Store orders', table: 'store_orders', order: ['created_at', false],
+    cols: ['customer_name', 'total_amount', 'status', 'payment_status', 'created_at'],
+    fields: [F('customer_name','Customer','readonly'), F('customer_phone','Phone','readonly'), F('delivery_address','Address','readonly'),
+             F('total_amount','Total','readonly'),
+             F('status','Order status','select',{options:['pending','confirmed','processing','completed','cancelled']}),
+             F('payment_status','Payment status','select',{options:['pending','paid','failed','pay_on_delivery']}),
+             F('notes','Notes','textarea')] },
+  site_text: { group: 'Site text', label: 'About & home text', settings: true,
+    keys: [
+      { key: 'vision', label: 'Vision' }, { key: 'mission', label: 'Mission' }, { key: 'home_hero', label: 'Home page intro' }
+    ] },
+  // Read-only records
+  membership_applications: { group: 'Records (read-only)', label: 'Membership applications', table: 'membership_applications', order: ['created_at', false], readOnly: true,
+    cols: ['full_name', 'email', 'phone', 'status', 'created_at'] },
+  donations: { group: 'Records (read-only)', label: 'Donations', table: 'donations', order: ['created_at', false], readOnly: true,
+    cols: ['donor_name', 'amount', 'currency', 'giving_type', 'payment_status', 'created_at'] },
+  prayer_requests: { group: 'Records (read-only)', label: 'Prayer requests', table: 'prayer_requests', order: ['created_at', false], readOnly: true,
+    cols: ['requester_name', 'request_text', 'status', 'created_at'] },
+  member_followups: { group: 'Records (read-only)', label: 'Member follow-ups', table: 'member_followups', order: ['created_at', false], readOnly: true,
+    cols: ['subject', 'status', 'created_at'] },
+  store_order_items: { group: 'Records (read-only)', label: 'Store order items', table: 'store_order_items', order: ['created_at', false], readOnly: true,
+    cols: ['product_name', 'unit_price', 'quantity', 'created_at'] },
+  profiles: { group: 'Records (read-only)', label: 'Member profiles', table: 'profiles', order: ['created_at', false], readOnly: true,
+    cols: ['full_name', 'phone', 'member_status', 'created_at'] },
+};
+
+const ROW_LIMIT = 500;
+let currentKey = null;
+let currentRows = [];
+let currentCols = [];
+let currentUserId = null;
+let editingRow = null;   // null = creating, object = editing
+
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = (v) => v === null || v === undefined ? '' : (typeof v === 'object' ? JSON.stringify(v) : String(v));
+const isoToLocal = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso); const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+const cleanName = (n) => n.replace(/[^a-zA-Z0-9._-]/g, '_');
+
+function setMsg(text, ok) { $('msg').className = 'msg' + (ok ? ' ok' : ''); $('msg').textContent = text || ''; }
+
+function renderNav() {
+  const groups = {};
+  Object.entries(SECTIONS).forEach(([key, s]) => { (groups[s.group] = groups[s.group] || []).push([key, s]); });
+  $('nav').innerHTML = Object.entries(groups).map(([g, items]) => `
+    <div class="nav-title">${esc(g)}</div>
+    <div class="nav-list">${items.map(([key, s]) =>
+      `<button class="${key === currentKey ? 'active' : 'secondary'}" data-key="${esc(key)}">${esc(s.label)}</button>`).join('')}
+    </div>`).join('');
+  $('nav').querySelectorAll('button[data-key]').forEach(b => b.onclick = () => openSection(b.dataset.key));
+}
+
+function showTableView() {
+  $('form-area').classList.add('hidden');
+  $('table-wrap').classList.remove('hidden');
+  $('filter').classList.remove('hidden');
+  $('refresh-btn').classList.remove('hidden');
+}
+
+async function openSection(key) {
+  currentKey = key;
+  renderNav();
+  editingRow = null;
+  $('msg').textContent = '';
+  $('detail').classList.add('hidden');
+  $('filter').value = '';
+  const s = SECTIONS[key];
+  $('title').textContent = s.label;
+  $('new-btn').classList.toggle('hidden', !!(s.readOnly || s.settings) || false);
+  if (s.settings) return openSettings();
+  showTableView();
+  await loadRows();
+}
+
+async function loadRows() {
+  const s = SECTIONS[currentKey];
+  $('count').textContent = 'Loading…';
+  $('thead').innerHTML = ''; $('tbody').innerHTML = '';
+  const { data, error } = await sb.from(s.table).select('*').order(s.order[0], { ascending: s.order[1], nullsFirst: false }).limit(ROW_LIMIT);
+  if (error) { currentRows = []; $('count').textContent = ''; setMsg('Could not load: ' + error.message); return; }
+  currentRows = data || [];
+  currentCols = s.cols;
+  $('count').textContent = currentRows.length + ' row(s)';
+  renderRows();
+}
+
+function renderRows() {
+  const s = SECTIONS[currentKey];
+  const q = $('filter').value.trim().toLowerCase();
+  const rows = q ? currentRows.filter(r => currentCols.some(c => fmt(r[c]).toLowerCase().includes(q))) : currentRows;
+  $('thead').innerHTML = '<tr>' + currentCols.map(c => `<th>${esc(c)}</th>`).join('') + '</tr>';
+  if (!rows.length) { $('tbody').innerHTML = `<tr><td colspan="${currentCols.length}">No rows.</td></tr>`; return; }
+  $('tbody').innerHTML = rows.map((r, i) =>
+    `<tr class="${s.readOnly ? '' : 'clickable'}" data-i="${i}">` +
+    currentCols.map(c => `<td title="${esc(fmt(r[c]))}">${esc(fmt(r[c]))}</td>`).join('') + '</tr>').join('');
+  $('tbody').querySelectorAll('tr[data-i]').forEach(tr => tr.onclick = () => {
+    const row = rows[Number(tr.dataset.i)];
+    if (s.readOnly) { $('detail').textContent = JSON.stringify(row, null, 2); $('detail').classList.remove('hidden'); }
+    else openEdit(row);
+  });
+}
+
+// ---------- Form rendering ----------
+function fieldHtml(f, row) {
+  const v = row ? row[f.name] : (f.def !== undefined ? f.def : undefined);
+  const req = f.required ? 'required' : '';
+  const hint = f.hint ? `<span class="hint">${esc(f.hint)}</span>` : '';
+  const ro = f.type === 'readonly' ? 'readonly' : '';
+  switch (f.type) {
+    case 'check':
+      return `<label class="check"><input type="checkbox" name="${f.name}" ${v ? 'checked' : ''}> ${esc(f.label)}</label>`;
+    case 'textarea':
+      return `<label>${esc(f.label)}${hint}<textarea name="${f.name}" ${req} ${ro}>${esc(v ?? '')}</textarea></label>`;
+    case 'readonly':
+      return `<label>${esc(f.label)}<textarea name="${f.name}" readonly>${esc(fmt(v))}</textarea></label>`;
+    case 'list':
+      return `<label>${esc(f.label)}${hint}<textarea name="${f.name}">${esc(Array.isArray(v) ? v.join('\n') : '')}</textarea></label>`;
+    case 'select':
+      return `<label>${esc(f.label)}<select name="${f.name}">${f.options.map(o => `<option value="${esc(o)}" ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
+    case 'datetime':
+      return `<label>${esc(f.label)}<input type="datetime-local" name="${f.name}" value="${esc(isoToLocal(v))}" ${req}></label>`;
+    case 'date':
+      return `<label>${esc(f.label)}<input type="date" name="${f.name}" value="${esc(v ? String(v).slice(0,10) : '')}" ${req}></label>`;
+    case 'number':
+      return `<label>${esc(f.label)}<input type="number" step="any" min="0" name="${f.name}" value="${esc(v ?? '')}" ${req}></label>`;
+    case 'url':
+      return `<label>${esc(f.label)}${hint}<input type="url" name="${f.name}" value="${esc(v ?? '')}" placeholder="https://" ${req}></label>`;
+    case 'file':
+      return `<div>
+        <label>${esc(f.label)} <span class="hint">PDF only, up to 20 MB</span>
+          <input type="file" name="__file_${f.name}" accept="application/pdf">
+        </label>
+        ${v ? `<div class="current-file">Current: <a href="${esc(v)}" target="_blank" rel="noopener">open PDF</a></div>
+               <label class="check"><input type="checkbox" name="__remove_${f.name}"> Remove current PDF</label>` : ''}
+        <input type="hidden" name="__current_${f.name}" value="${esc(v ?? '')}">
+      </div>`;
+    default:
+      return `<label>${esc(f.label)}${hint}<input type="text" name="${f.name}" value="${esc(v ?? '')}" ${req} ${ro}></label>`;
+  }
+}
+
+function openNew() {
+  const s = SECTIONS[currentKey];
+  if (s.readOnly || s.settings) return;
+  editingRow = null;
+  renderForm(s, null, 'Create new ' + s.label.toLowerCase());
+}
+
+function openEdit(row) {
+  const s = SECTIONS[currentKey];
+  editingRow = row;
+  renderForm(s, row, 'Edit ' + s.label.toLowerCase());
+}
+
+function renderForm(s, row, heading) {
+  showTableView();
+  $('table-wrap').classList.add('hidden');
+  $('filter').classList.add('hidden');
+  $('refresh-btn').classList.add('hidden');
+  $('detail').classList.add('hidden');
+  $('title').textContent = heading;
+  $('count').textContent = '';
+  setMsg('');
+  const area = $('form-area');
+  area.classList.remove('hidden');
+  area.innerHTML = `
+    <form id="edit-form" novalidate>
+      ${s.fields.map(f => fieldHtml(f, row)).join('')}
+      <div class="actions">
+        <button type="submit" id="save-btn">${row ? 'Save changes' : 'Create'}</button>
+        ${row ? '<button type="button" class="danger" id="delete-btn">Delete</button>' : ''}
+        <button type="button" class="secondary" id="cancel-btn">Cancel</button>
+      </div>
+      <div class="msg" id="form-msg"></div>
+    </form>`;
+  $('edit-form').addEventListener('submit', (e) => { e.preventDefault(); save(); });
+  $('cancel-btn').onclick = () => { editingRow = null; openSection(currentKey); };
+  if (row) $('delete-btn').onclick = () => remove(row);
+}
+
+function formMsg(text, ok) { const el = $('form-msg'); el.className = 'msg' + (ok ? ' ok' : ''); el.textContent = text || ''; }
+
+async function uploadPdf(file, folder) {
+  if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) throw new Error('Only PDF files can be uploaded.');
+  if (file.size > MAX_PDF_BYTES) throw new Error('PDF is larger than 20 MB.');
+  const path = `${folder}/${Date.now()}-${cleanName(file.name)}`;
+  const { error } = await sb.storage.from(DOCS_BUCKET).upload(path, file, { contentType: 'application/pdf', upsert: false });
+  if (error) throw new Error('Upload failed: ' + error.message);
+  return sb.storage.from(DOCS_BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+// ---------- Save / delete ----------
+async function save() {
+  const s = SECTIONS[currentKey];
+  const form = $('edit-form');
+  const btn = $('save-btn');
+  formMsg('');
+  const row = {};
+
+  for (const f of s.fields) {
+    if (f.type === 'readonly') continue;
+    if (f.type === 'file') {
+      const input = form.elements['__file_' + f.name];
+      const remove = form.elements['__remove_' + f.name];
+      const current = form.elements['__current_' + f.name].value || null;
+      if (input && input.files && input.files[0]) {
+        btn.disabled = true; formMsg('Uploading PDF…', true);
+        try { row[f.name] = await uploadPdf(input.files[0], s.table); }
+        catch (err) { btn.disabled = false; formMsg(err.message); return; }
+        btn.disabled = false;
+      } else {
+        row[f.name] = remove && remove.checked ? null : current;
+      }
+      continue;
+    }
+    const el = form.elements[f.name];
+    if (f.type === 'check') { row[f.name] = el.checked; continue; }
+    const raw = (el.value || '').trim();
+    if (f.required && !raw) { formMsg(f.label + ' is required.'); el.focus(); return; }
+    if (f.type === 'url' && raw && !/^https:\/\/\S+$/i.test(raw)) { formMsg(f.label + ' must start with https:// and have no spaces.'); el.focus(); return; }
+    if (f.type === 'number') {
+      if (raw === '') { row[f.name] = f.required ? null : null; continue; }
+      const n = Number(raw); if (Number.isNaN(n) || n < 0) { formMsg(f.label + ' must be 0 or more.'); el.focus(); return; }
+      row[f.name] = n; continue;
+    }
+    if (f.type === 'datetime') { row[f.name] = raw ? new Date(raw).toISOString() : null; continue; }
+    if (f.type === 'list') { row[f.name] = raw ? raw.split('\n').map(x => x.trim()).filter(Boolean) : []; continue; }
+    row[f.name] = raw || null;
+  }
+
+  btn.disabled = true;
+  let error;
+  if (editingRow) {
+    ({ error } = await sb.from(s.table).update(row).eq('id', editingRow.id));
+  } else {
+    if (s.hasCreatedBy) row.created_by = currentUserId;
+    ({ error } = await sb.from(s.table).insert(row));
+  }
+  btn.disabled = false;
+  if (error) { formMsg('Could not save: ' + error.message); return; }
+  setMsg(editingRow ? 'Changes saved.' : 'Created.', true);
+  await openSection(currentKey);
+  setMsg(editingRow ? 'Changes saved.' : 'Created.', true);
+}
+
+async function remove(row) {
+  const s = SECTIONS[currentKey];
+  if (!confirm('Delete this ' + s.label.toLowerCase() + '? This cannot be undone.')) return;
+  const { error } = await sb.from(s.table).delete().eq('id', row.id);
+  if (error) { formMsg('Could not delete: ' + error.message); return; }
+  editingRow = null;
+  await openSection(currentKey);
+  setMsg('Deleted.', true);
+}
+
+// ---------- Site text (vision, mission, home intro) ----------
+async function openSettings() {
+  const s = SECTIONS[currentKey];
+  showTableView();
+  $('table-wrap').classList.add('hidden');
+  $('filter').classList.add('hidden');
+  $('refresh-btn').classList.add('hidden');
+  $('count').textContent = '';
+  setMsg('');
+  const area = $('form-area');
+  area.classList.remove('hidden');
+  area.innerHTML = '<p class="muted">Loading…</p>';
+  const { data, error } = await sb.from('site_settings').select('key,value').in('key', s.keys.map(k => k.key));
+  if (error) { area.innerHTML = ''; setMsg('Could not load: ' + error.message); return; }
+  const map = {};
+  (data || []).forEach(r => { map[r.key] = r.value && typeof r.value.text === 'string' ? r.value.text : ''; });
+  area.innerHTML = `
+    <form id="settings-form" novalidate>
+      ${s.keys.map(k => `<label>${esc(k.label)}<textarea name="${k.key}">${esc(map[k.key] || '')}</textarea></label>`).join('')}
+      <div class="actions"><button type="submit" id="save-btn">Save site text</button></div>
+      <div class="msg" id="form-msg"></div>
+    </form>`;
+  $('settings-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.target; const btn = $('save-btn');
+    btn.disabled = true;
+    const rows = s.keys.map(k => ({ key: k.key, value: { text: form.elements[k.key].value.trim() }, updated_at: new Date().toISOString() }));
+    const { error } = await sb.from('site_settings').upsert(rows, { onConflict: 'key' });
+    btn.disabled = false;
+    formMsg(error ? 'Could not save: ' + error.message : 'Saved. The About and Home pages will show the new text.', !error);
+  });
+}
+
+// ---------- Session ----------
+$('new-btn').onclick = () => openNew();
+$('filter').addEventListener('input', () => { if (currentKey && !SECTIONS[currentKey].settings && !$('table-wrap').classList.contains('hidden')) renderRows(); });
+$('refresh-btn').onclick = () => currentKey && openSection(currentKey);
+
+async function enter(session) {
+  $('login-view').classList.add('hidden');
+  $('app-view').classList.remove('hidden');
+  $('who').textContent = session.user.email;
+  currentUserId = session.user.id;
+  openSection('events');
+}
+
+function leave() {
+  currentUserId = null;
+  $('app-view').classList.add('hidden');
+  $('login-view').classList.remove('hidden');
+  $('login-msg').textContent = '';
+}
+
+$('login-btn').onclick = async () => {
+  $('login-msg').textContent = '';
+  const { data, error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value });
+  if (error) { $('login-msg').textContent = error.message; return; }
+  $('password').value = '';
+  enter(data.session);
+};
+$('password').addEventListener('keydown', e => { if (e.key === 'Enter') $('login-btn').click(); });
+$('logout-btn').onclick = async () => { await sb.auth.signOut(); leave(); };
+
+(async () => {
+  const { data } = await sb.auth.getSession();
+  if (data.session) enter(data.session); else leave();
+})();
+</script>
+</body>
+</html>
