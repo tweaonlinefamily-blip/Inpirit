@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Announcements | TWEA Online Family</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>
+:root { color-scheme: light dark; --bg:#fafaf7; --surface:#fff; --text:#1d2330; --muted:#6b7280; --border:#e3e6ec; --accent:#2f6b4f; --accent-text:#fff; --error:#b91c1c; --ok:#15803d; }
+@media (prefers-color-scheme: dark) { :root { --bg:#12161d; --surface:#1b2129; --text:#e6e9f0; --muted:#9aa3b2; --border:#2a3140; --accent:#6fbf95; --accent-text:#0b1a12; } }
+* { box-sizing: border-box; }
+body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); line-height:1.5; }
+a { color:var(--accent); }
+.site-header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:14px 20px; background:var(--surface); border-bottom:1px solid var(--border); position:sticky; top:0; z-index:5; }
+.brand { font-weight:700; font-size:18px; color:var(--text); text-decoration:none; }
+.site-header nav { display:flex; flex-wrap:wrap; gap:4px; }
+.site-header nav a { padding:6px 10px; border-radius:8px; color:var(--text); text-decoration:none; font-size:14px; }
+.site-header nav a.active, .site-header nav a:hover { background:var(--accent); color:var(--accent-text); }
+main { max-width:1100px; margin:0 auto; padding:24px 20px 48px; }
+h1 { font-size:28px; margin:0 0 6px; }
+h2 { font-size:20px; margin:32px 0 12px; }
+.lead { color:var(--muted); margin:0 0 20px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:16px; }
+.card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:18px; display:flex; flex-direction:column; gap:8px; }
+.card img { width:100%; height:160px; object-fit:cover; border-radius:8px; background:var(--border); }
+.card h3 { margin:0; font-size:17px; }
+.meta { color:var(--muted); font-size:13px; }
+.price { font-weight:700; }
+.body { white-space:pre-wrap; }
+.btn { display:inline-block; padding:10px 16px; border-radius:8px; background:var(--accent); color:var(--accent-text); border:0; font:inherit; text-decoration:none; cursor:pointer; align-self:flex-start; }
+.btn.secondary { background:transparent; color:var(--text); border:1px solid var(--border); }
+.btn:disabled { opacity:.5; cursor:default; }
+input, textarea, select { width:100%; padding:10px; border:1px solid var(--border); border-radius:8px; background:var(--bg); color:var(--text); font:inherit; }
+textarea { min-height:120px; resize:vertical; }
+label { display:grid; gap:4px; font-size:14px; margin-bottom:12px; }
+.form { max-width:560px; }
+.msg { min-height:20px; margin-top:12px; font-size:14px; }
+.msg.error { color:var(--error); }
+.msg.ok { color:var(--ok); }
+.empty { color:var(--muted); padding:24px 0; }
+.hero { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:32px; margin-bottom:8px; }
+.hero p { color:var(--muted); max-width:640px; }
+.site-footer { text-align:center; color:var(--muted); font-size:13px; padding:24px; border-top:1px solid var(--border); }
+
+</style>
+</head>
+<body>
+<main>
+  <h1>Announcements</h1>
+  <p class="lead">What's happening in our church family.</p>
+  <div id="list"></div>
+</main>
+<script>
+// Shared config and helpers for the public pages.
+// Public pages read only published content. Row Level Security in the database is the real access control.
+const SUPABASE_URL = 'https://mmzmrlexqcrfdjvbllnb.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1tem1ybGV4cWNyZmRqdmJsbG5iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgzNDc0NDMsImV4cCI6MjExMzkyMzQ0M30.FwajUu9qqRkM65m-994aR3UZfB4ijoy32rg8Dw_1WW4';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
+const SITE_NAME = 'TWEA Online Family';
+
+const NAV = [
+  ['index.html', 'Home'],
+  ['about.html', 'About'],
+  ['events.html', 'Events'],
+  ['sermons.html', 'Sermons'],
+  ['devotionals.html', 'Devotionals'],
+  ['ministries.html', 'Ministries'],
+  ['announcements.html', 'Announcements'],
+  ['store.html', 'Store'],
+  ['contact.html', 'Contact'],
+  ['admin.html', 'Admin'],
+];
+
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function fmtDate(v, opts) {
+  if (!v) return '';
+  return new Date(v).toLocaleString(undefined, opts || { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+function fmtDay(v) {
+  if (!v) return '';
+  // Date-only values (YYYY-MM-DD) are parsed as UTC, so format in UTC to avoid a day shift.
+  return new Date(v + (v.length === 10 ? 'T00:00:00' : '')).toLocaleDateString(undefined, { dateStyle: 'medium' });
+}
+
+function fmtMoney(v) {
+  if (v == null) return '';
+  return Number(v).toLocaleString(undefined, { style: 'currency', currency: 'USD' });
+}
+
+function renderLayout(activeHref) {
+  const nav = NAV.map(([href, label]) =>
+    `<a href="${href}" class="${href === activeHref ? 'active' : ''}">${esc(label)}</a>`
+  ).join('');
+  document.body.insertAdjacentHTML('afterbegin',
+    `<header class="site-header">
+       <a class="brand" href="index.html">${esc(SITE_NAME)}</a>
+       <nav>${nav}</nav>
+     </header>`);
+  document.body.insertAdjacentHTML('beforeend',
+    `<footer class="site-footer">&copy; ${new Date().getFullYear()} ${esc(SITE_NAME)}</footer>`);
+}
+
+function showMessage(el, text, isError) {
+  el.textContent = text;
+  el.className = 'msg ' + (isError ? 'error' : 'ok');
+}
+
+</script>
+<script>
+renderLayout('announcements.html');
+(async () => {
+  const nowIso = new Date().toISOString();
+  const { data, error } = await sb.from('announcements')
+    .select('id,title,message,priority,starts_at,ends_at')
+    .eq('is_published', true)
+    .lte('starts_at', nowIso)
+    .order('starts_at', { ascending: false });
+  const el = document.getElementById('list');
+  if (error) { el.innerHTML = '<p class="empty">Announcements could not be loaded.</p>'; return; }
+  // Hide announcements whose end time has passed.
+  const active = (data || []).filter(a => !a.ends_at || a.ends_at >= nowIso);
+  el.innerHTML = active.map(a => `
+    <div class="card" style="margin-bottom:16px;">
+      <h3>${esc(a.title)}</h3>
+      <div class="meta">${esc(fmtDate(a.starts_at))}${a.priority && a.priority !== 'normal' ? ' · ' + esc(a.priority) : ''}</div>
+      <div class="body">${esc(a.message)}</div>
+    </div>`).join('') || '<p class="empty">No announcements right now.</p>';
+})();
+</script>
+</body>
+</html>
