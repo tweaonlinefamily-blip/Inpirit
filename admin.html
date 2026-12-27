@@ -158,9 +158,10 @@ const SECTIONS = {
              F('status','Order status','select',{options:['pending','confirmed','processing','completed','cancelled']}),
              F('payment_status','Payment status','select',{options:['pending','paid','failed','pay_on_delivery']}),
              F('notes','Notes','textarea')] },
+  daily_quote: { group: 'Site text', label: 'Daily quote', quote: true },
   site_text: { group: 'Site text', label: 'About & home text', settings: true,
     keys: [
-      { key: 'vision', label: 'Vision' }, { key: 'mission', label: 'Mission' }, { key: 'home_hero', label: 'Home page intro' }
+      { key: 'vision', label: 'Vision' }, { key: 'mission', label: 'Mission' }, { key: 'home_hero', label: 'Home page intro' }, { key: 'home_description', label: 'Home page description (under the welcome heading, optional)' }
     ] },
   // Read-only records
   membership_applications: { group: 'Records (read-only)', label: 'Membership applications', table: 'membership_applications', order: ['created_at', false], readOnly: true,
@@ -223,8 +224,9 @@ async function openSection(key) {
   $('filter').value = '';
   const s = SECTIONS[key];
   $('title').textContent = s.label;
-  $('new-btn').classList.toggle('hidden', !!(s.readOnly || s.settings) || false);
+  $('new-btn').classList.toggle('hidden', !!(s.readOnly || s.settings || s.quote));
   if (s.settings) return openSettings();
+  if (s.quote) return openQuote();
   showTableView();
   await loadRows();
 }
@@ -441,6 +443,52 @@ async function openSettings() {
     btn.disabled = false;
     formMsg(error ? 'Could not save: ' + error.message : 'Saved. The About and Home pages will show the new text.', !error);
   });
+}
+
+
+// ---------- Daily quote (one quote shown on quote.html) ----------
+async function openQuote() {
+  showTableView();
+  $('table-wrap').classList.add('hidden');
+  $('filter').classList.add('hidden');
+  $('refresh-btn').classList.add('hidden');
+  $('count').textContent = '';
+  setMsg('');
+  const area = $('form-area');
+  area.classList.remove('hidden');
+  area.innerHTML = '<p class="muted">Loading…</p>';
+  const { data, error } = await sb.from('site_settings').select('value').eq('key', 'daily_quote').maybeSingle();
+  if (error) { area.innerHTML = ''; setMsg('Could not load: ' + error.message); return; }
+  const v = (data && data.value) || {};
+  const today = new Date().toISOString().slice(0, 10);
+  area.innerHTML = `
+    <form id="quote-form" novalidate>
+      <label>Quote<textarea name="text" required>${esc(v.text || '')}</textarea></label>
+      <label>Author or scripture reference<input type="text" name="author" value="${esc(v.author || '')}"></label>
+      <label>Date<input type="date" name="date" value="${esc(v.date || today)}"></label>
+      <div class="actions">
+        <button type="submit" id="save-btn">Save daily quote</button>
+        <button type="button" class="secondary" id="clear-btn">Clear quote</button>
+      </div>
+      <div class="msg" id="form-msg"></div>
+    </form>`;
+  $('quote-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const text = f.elements.text.value.trim();
+    if (!text) { formMsg('Please write the quote.'); return; }
+    const row = { key: 'daily_quote', value: { text, author: f.elements.author.value.trim(), date: f.elements.date.value || today }, updated_at: new Date().toISOString() };
+    const btn = $('save-btn');
+    btn.disabled = true;
+    const { error: saveError } = await sb.from('site_settings').upsert(row, { onConflict: 'key' });
+    btn.disabled = false;
+    formMsg(saveError ? 'Could not save: ' + saveError.message : 'Saved. The Daily quote page now shows this quote.', !saveError);
+  });
+  $('clear-btn').onclick = async () => {
+    if (!confirm('Clear the daily quote? The page will show a "check back" message.')) return;
+    await sb.from('site_settings').upsert({ key: 'daily_quote', value: { text: '', author: '', date: today }, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+    openQuote();
+  };
 }
 
 // ---------- Session ----------
